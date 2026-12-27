@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import logo from "../assets/github-mark-white.svg";
 import "./navbar.css";
 
 const Navbar = () => {
@@ -7,17 +8,11 @@ const Navbar = () => {
     <nav>
       <Link to="/">
         <div>
-          <img
-            src="https://www.github.com/images/modules/logos_page/GitHub-Mark.png"
-            alt="GitHub Logo"
-          />
-          <h3>GitHub</h3>
+          <img src={logo} alt="Version Control System Logo" />
+          <h3>VCS</h3>
         </div>
       </Link>
       <div>
-        <Link to="/create">
-          <p>Create a Repository</p>
-        </Link>
         <Link to="/profile">
           <p>Profile</p>
         </Link>

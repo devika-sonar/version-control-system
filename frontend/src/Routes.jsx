@@ -1,56 +1,63 @@
 import React, { useEffect } from "react";
-import {useNavigate, useRoutes} from 'react-router-dom'
+import { useLocation, useNavigate, useRoutes } from "react-router-dom";
 
 // Pages List
 import Dashboard from "./components/dashboard/Dashboard";
 import Profile from "./components/user/Profile";
 import Login from "./components/auth/Login";
 import Signup from "./components/auth/Signup";
+import Repository from "./components/repo/Repository";
 
 // Auth Context
 import { useAuth } from "./authContext";
 
-const ProjectRoutes = ()=>{
-    const {currentUser, setCurrentUser} = useAuth();
-    const navigate = useNavigate();
+const ProjectRoutes = () => {
+  const { currentUser, setCurrentUser } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-    useEffect(()=>{
-        const userIdFromStorage = localStorage.getItem("userId");
+  useEffect(() => {
+    const userIdFromStorage = localStorage.getItem("userId");
+    const tokenFromStorage = localStorage.getItem("token");
+    const isAuthenticated = Boolean(userIdFromStorage && tokenFromStorage);
 
-        if(userIdFromStorage && !currentUser){
-            setCurrentUser(userIdFromStorage);
-        }
+    if (isAuthenticated && !currentUser) {
+      setCurrentUser(userIdFromStorage);
+    }
 
-        if(!userIdFromStorage && !["/auth", "/signup"].includes(window.location.pathname))
-        {
-            navigate("/auth");
-        }
+    if (!isAuthenticated && !["/auth", "/signup"].includes(location.pathname)) {
+      navigate("/auth", { replace: true });
+    }
 
-        if(userIdFromStorage && window.location.pathname=='/auth'){
-            navigate("/");
-        }
-    }, [currentUser, navigate, setCurrentUser]);
+    if (isAuthenticated && location.pathname === "/auth") {
+      navigate("/", { replace: true });
+    }
+  }, [currentUser, location.pathname, navigate, setCurrentUser]);
 
-    let element = useRoutes([
-        {
-            path:"/",
-            element:<Dashboard/>
-        },
-        {
-            path:"/auth",
-            element:<Login/>
-        },
-        {
-            path:"/signup",
-            element:<Signup/>
-        },
-        {
-            path:"/profile",
-            element:<Profile/>
-        }
-    ]);
+  const element = useRoutes([
+    {
+      path: "/",
+      element: <Dashboard />,
+    },
+    {
+      path: "/auth",
+      element: <Login />,
+    },
+    {
+      path: "/signup",
+      element: <Signup />,
+    },
+    {
+      path: "/profile",
+      element: <Profile />,
+    },
+    {
+      path: "/repo/:repoId",
+      element: <Repository />,
+    },
+  ]);
 
-    return element;
-}
+  return element;
+};
 
 export default ProjectRoutes;

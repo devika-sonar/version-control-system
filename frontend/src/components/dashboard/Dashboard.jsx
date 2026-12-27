@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import api from "../../api";
 import "./dashboard.css";
 import Navbar from "../Navbar";
 
@@ -7,43 +9,73 @@ const Dashboard = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [suggestedRepositories, setSuggestedRepositories] = useState([]);
   const [searchResults, setSearchResults] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     const userId = localStorage.getItem("userId");
+    let isMounted = true;
 
-    const fetchRepositories = async () => {
+    const loadDashboard = async () => {
+      setLoading(true);
+      setError("");
+
+      const errors = [];
+
+      if (userId) {
+        try {
+          const response = await api.get(`/repo/user/${userId}`);
+          const userRepos = Array.isArray(response.data?.repositories)
+            ? response.data.repositories
+            : [];
+          if (isMounted) {
+            setRepositories(userRepos);
+          }
+        } catch (err) {
+          errors.push(err.response?.data?.error || "Failed to load your repositories.");
+          if (isMounted) {
+            setRepositories([]);
+          }
+        }
+      } else if (isMounted) {
+        setRepositories([]);
+      }
+
       try {
-        const response = await fetch(
-          `http://localhost:3002/repo/user/${userId}`
-        );
-        const data = await response.json();
-        setRepositories(data.repositories);
+        const response = await api.get("/repo/all");
+        const allRepos = Array.isArray(response.data) ? response.data : [];
+        if (isMounted) {
+          setSuggestedRepositories(allRepos);
+        }
       } catch (err) {
-        console.error("Error while fecthing repositories: ", err);
+        errors.push(err.response?.data?.error || "Failed to load suggested repositories.");
+        if (isMounted) {
+          setSuggestedRepositories([]);
+        }
+      }
+
+      if (isMounted) {
+        if (errors.length > 0) {
+          setError(errors.join(" "));
+        }
+        setLoading(false);
       }
     };
 
-    const fetchSuggestedRepositories = async () => {
-      try {
-        const response = await fetch(`http://localhost:3002/repo/all`);
-        const data = await response.json();
-        setSuggestedRepositories(data);
-        console.log(suggestedRepositories);
-      } catch (err) {
-        console.error("Error while fecthing repositories: ", err);
-      }
-    };
+    loadDashboard();
 
-    fetchRepositories();
-    fetchSuggestedRepositories();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
-    if (searchQuery == "") {
+    if (searchQuery.trim() === "") {
       setSearchResults(repositories);
     } else {
+      const normalizedQuery = searchQuery.toLowerCase();
       const filteredRepo = repositories.filter((repo) =>
-        repo.name.toLowerCase().includes(searchQuery.toLowerCase())
+        (repo.name || "").toLowerCase().includes(normalizedQuery)
       );
       setSearchResults(filteredRepo);
     }
@@ -52,17 +84,27 @@ const Dashboard = () => {
   return (
     <>
       <Navbar />
+      {loading && <p className="dashboard-status">Loading repositories...</p>}
+      {!loading && error && (
+        <p className="dashboard-error" role="alert">
+          {error}
+        </p>
+      )}
       <section id="dashboard">
         <aside>
           <h3>Suggested Repositories</h3>
-          {suggestedRepositories.map((repo) => {
-            return (
+          {!loading && suggestedRepositories.length === 0 ? (
+            <p className="dashboard-empty">No suggested repositories yet.</p>
+          ) : (
+            suggestedRepositories.map((repo) => (
               <div key={repo._id}>
-                <h4>{repo.name}</h4>
-                <h4>{repo.description}</h4>
+                <h4>
+                  <Link to={`/repo/${repo._id}`}>{repo.name}</Link>
+                </h4>
+                <p>{repo.description || "No description provided."}</p>
               </div>
-            );
-          })}
+            ))
+          )}
         </aside>
         <main>
           <h2>Your Repositories</h2>
@@ -74,29 +116,23 @@ const Dashboard = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          {searchResults.map((repo) => {
-            return (
+          {!loading && searchResults.length === 0 ? (
+            <p className="dashboard-empty">
+              {searchQuery.trim()
+                ? "No repositories match your search."
+                : "You do not have any repositories yet."}
+            </p>
+          ) : (
+            searchResults.map((repo) => (
               <div key={repo._id}>
-                <h4>{repo.name}</h4>
-                <h4>{repo.description}</h4>
+                <h4>
+                  <Link to={`/repo/${repo._id}`}>{repo.name}</Link>
+                </h4>
+                <p>{repo.description || "No description provided."}</p>
               </div>
-            );
-          })}
+            ))
+          )}
         </main>
-        <aside>
-          <h3>Upcoming Events</h3>
-          <ul>
-            <li>
-              <p>Tech Conference - Dec 15</p>
-            </li>
-            <li>
-              <p>Developer Meetup - Dec 25</p>
-            </li>
-            <li>
-              <p>React Summit - Jan 5</p>
-            </li>
-          </ul>
-        </aside>
       </section>
     </>
   );

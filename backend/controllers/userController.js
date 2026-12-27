@@ -1,70 +1,84 @@
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
-const { MongoClient } = require("mongodb");
-const dotenv = require("dotenv");
-var ObjectId = require("mongodb").ObjectId;
+const mongoose = require("mongoose");
+const User = require("../models/userModel");
 
-dotenv.config();
-const uri = process.env.MONGODB_URI;
-
-let client;
-
-async function connectClient() {
-  if (!client) {
-    client = new MongoClient(uri, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
-    await client.connect();
-  }
-}
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function signup(req, res) {
   const { username, password, email } = req.body;
-  try {
-    await connectClient();
-    const db = client.db("githubclone");
-    const usersCollection = db.collection("users");
 
-    const user = await usersCollection.findOne({ username });
-    if (user) {
-      return res.status(400).json({ message: "User already exists!" });
+  try {
+    if (!username || !email || !password) {
+      return res.status(400).json({
+        message: "Username, email, and password are required.",
+      });
+    }
+
+    const normalizedUsername = username.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({ message: "Please provide a valid email address." });
+    }
+
+    if (typeof password !== "string" || password.length < 8) {
+      return res.status(400).json({ message: "Password must be at least 8 characters long." });
+    }
+
+    const existingUser = await User.findOne({
+      $or: [{ username: normalizedUsername }, { email: normalizedEmail }],
+    });
+
+    if (existingUser) {
+      if (existingUser.email === normalizedEmail) {
+        return res.status(409).json({ message: "An account with this email already exists." });
+      }
+      return res.status(409).json({ message: "Username is already taken." });
     }
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const newUser = {
-      username,
+    const newUser = new User({
+      username: normalizedUsername,
+      email: normalizedEmail,
       password: hashedPassword,
-      email,
-      repositories: [],
-      followedUsers: [],
-      starRepos: [],
-    };
+    });
 
-    const result = await usersCollection.insertOne(newUser);
+    const user = await newUser.save();
+
+    if (!process.env.JWT_SECRET_KEY) {
+      console.error("JWT_SECRET_KEY is not configured.");
+      return res.status(500).json({ message: "Server auth configuration error." });
+    }
 
     const token = jwt.sign(
-      { id: result.insertId },
+      { id: user._id.toString() },
       process.env.JWT_SECRET_KEY,
       { expiresIn: "1h" }
     );
-    res.json({ token, userId: result.insertId });
+
+    return res.status(201).json({ token, userId: user._id });
   } catch (err) {
-    console.error("Error during signup : ", err.message);
-    res.status(500).send("Server error");
+    if (err.code === 11000) {
+      return res.status(409).json({ message: "Username or email already exists." });
+    }
+    console.error("Error during signup:", err.message);
+    return res.status(500).json({ message: "Server error" });
   }
 }
 
 async function login(req, res) {
   const { email, password } = req.body;
-  try {
-    await connectClient();
-    const db = client.db("githubclone");
-    const usersCollection = db.collection("users");
 
-    const user = await usersCollection.findOne({ email });
+  try {
+    if (!email || !password) {
+      return res.status(400).json({ message: "Email and password are required." });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(400).json({ message: "Invalid credentials!" });
     }
@@ -74,50 +88,52 @@ async function login(req, res) {
       return res.status(400).json({ message: "Invalid credentials!" });
     }
 
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET_KEY, {
-      expiresIn: "1h",
-    });
-    res.json({ token, userId: user._id });
+    if (!process.env.JWT_SECRET_KEY) {
+      console.error("JWT_SECRET_KEY is not configured.");
+      return res.status(500).json({ message: "Server auth configuration error." });
+    }
+
+    const token = jwt.sign(
+      { id: user._id.toString() },
+      process.env.JWT_SECRET_KEY,
+      { expiresIn: "1h" }
+    );
+
+    return res.json({ token, userId: user._id });
   } catch (err) {
-    console.error("Error during login : ", err.message);
-    res.status(500).send("Server error!");
+    console.error("Error during login:", err.message);
+    return res.status(500).json({ message: "Server error" });
   }
 }
 
 async function getAllUsers(req, res) {
   try {
-    await connectClient();
-    const db = client.db("githubclone");
-    const usersCollection = db.collection("users");
-
-    const users = await usersCollection.find({}).toArray();
-    res.json(users);
+    const users = await User.find({}).select("-password");
+    return res.json(users);
   } catch (err) {
-    console.error("Error during fetching : ", err.message);
-    res.status(500).send("Server error!");
+    console.error("Error during fetching users:", err.message);
+    return res.status(500).json({ message: "Server error" });
   }
 }
 
 async function getUserProfile(req, res) {
   const currentID = req.params.id;
 
-  try {
-    await connectClient();
-    const db = client.db("githubclone");
-    const usersCollection = db.collection("users");
+  if (!mongoose.Types.ObjectId.isValid(currentID)) {
+    return res.status(400).json({ message: "Invalid user ID." });
+  }
 
-    const user = await usersCollection.findOne({
-      _id: new ObjectId(currentID),
-    });
+  try {
+    const user = await User.findById(currentID).select("-password");
 
     if (!user) {
       return res.status(404).json({ message: "User not found!" });
     }
 
-    res.send(user);
+    return res.json(user);
   } catch (err) {
-    console.error("Error during fetching : ", err.message);
-    res.status(500).send("Server error!");
+    console.error("Error during fetching user profile:", err.message);
+    return res.status(500).json({ message: "Server error" });
   }
 }
 
@@ -125,56 +141,71 @@ async function updateUserProfile(req, res) {
   const currentID = req.params.id;
   const { email, password } = req.body;
 
-  try {
-    await connectClient();
-    const db = client.db("githubclone");
-    const usersCollection = db.collection("users");
+  if (!mongoose.Types.ObjectId.isValid(currentID)) {
+    return res.status(400).json({ message: "Invalid user ID." });
+  }
 
-    let updateFields = { email };
-    if (password) {
-      const salt = await bcrypt.genSalt(10);
-      const hashedPassword = await bcrypt.hash(password, salt);
-      updateFields.password = hashedPassword;
+  try {
+    const updateFields = {};
+
+    if (email !== undefined) {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (!EMAIL_REGEX.test(normalizedEmail)) {
+        return res.status(400).json({ message: "Please provide a valid email address." });
+      }
+      updateFields.email = normalizedEmail;
     }
 
-    const result = await usersCollection.findOneAndUpdate(
-      {
-        _id: new ObjectId(currentID),
-      },
+    if (password !== undefined) {
+      if (typeof password !== "string" || password.length < 8) {
+        return res.status(400).json({ message: "Password must be at least 8 characters long." });
+      }
+      const salt = await bcrypt.genSalt(10);
+      updateFields.password = await bcrypt.hash(password, salt);
+    }
+
+    if (Object.keys(updateFields).length === 0) {
+      return res.status(400).json({ message: "No valid fields provided for update." });
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(
+      currentID,
       { $set: updateFields },
-      { returnDocument: "after" }
-    );
-    if (!result.value) {
+      { new: true, runValidators: true }
+    ).select("-password");
+
+    if (!updatedUser) {
       return res.status(404).json({ message: "User not found!" });
     }
 
-    res.send(result.value);
+    return res.json(updatedUser);
   } catch (err) {
-    console.error("Error during updating : ", err.message);
-    res.status(500).send("Server error!");
+    if (err.code === 11000) {
+      return res.status(409).json({ message: "Email is already in use." });
+    }
+    console.error("Error during updating user profile:", err.message);
+    return res.status(500).json({ message: "Server error" });
   }
 }
 
 async function deleteUserProfile(req, res) {
   const currentID = req.params.id;
 
+  if (!mongoose.Types.ObjectId.isValid(currentID)) {
+    return res.status(400).json({ message: "Invalid user ID." });
+  }
+
   try {
-    await connectClient();
-    const db = client.db("githubclone");
-    const usersCollection = db.collection("users");
+    const result = await User.deleteOne({ _id: currentID });
 
-    const result = await usersCollection.deleteOne({
-      _id: new ObjectId(currentID),
-    });
-
-    if (result.deleteCount == 0) {
+    if (result.deletedCount === 0) {
       return res.status(404).json({ message: "User not found!" });
     }
 
-    res.json({ message: "User Profile Deleted!" });
+    return res.json({ message: "User Profile Deleted!" });
   } catch (err) {
-    console.error("Error during updating : ", err.message);
-    res.status(500).send("Server error!");
+    console.error("Error during deleting user profile:", err.message);
+    return res.status(500).json({ message: "Server error" });
   }
 }
 

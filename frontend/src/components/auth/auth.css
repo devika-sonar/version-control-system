@@ -126,6 +126,14 @@
   .signup-button {
     width: 250px;
   }
+
+  .auth-error {
+    color: #f85149;
+    font-size: 0.875rem;
+    text-align: center;
+    max-width: 280px;
+    margin: 0;
+  }
   
   @media screen and (max-width: 400px) {
     .login-box {

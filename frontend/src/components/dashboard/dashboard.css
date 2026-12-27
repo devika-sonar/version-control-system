@@ -1,5 +1,19 @@
 #dashboard {
   display: flex;
-  width: 1080px;
+  max-width: 1080px;
+  margin: 0 auto;
   justify-content: space-between;
+  gap: 24px;
+  padding: 20px;
+}
+
+.dashboard-status,
+.dashboard-empty {
+  color: #8b949e;
+  padding: 0 20px;
+}
+
+.dashboard-error {
+  color: #f85149;
+  padding: 0 20px;
 }

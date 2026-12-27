@@ -1,40 +1,95 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import axios from "axios";
-import "./profile.css";
-import Navbar from "../Navbar";
+import { useNavigate } from "react-router-dom";
 import { UnderlineNav } from "@primer/react";
-import { BookIcon, RepoIcon } from "@primer/octicons-react";
+import { BookIcon } from "@primer/octicons-react";
+import api from "../../api";
+import Navbar from "../Navbar";
 import HeatMapProfile from "./HeatMap";
 import { useAuth } from "../../authContext";
+import "./profile.css";
 
 const Profile = () => {
   const navigate = useNavigate();
-  const [userDetails, setUserDetails] = useState({ username: "username" });
+  const [userDetails, setUserDetails] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [activity, setActivity] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState("");
   const { setCurrentUser } = useAuth();
 
   useEffect(() => {
-    const fetchUserDetails = async () => {
-      const userId = localStorage.getItem("userId");
+    const userId = localStorage.getItem("userId");
+    let isMounted = true;
 
-      if (userId) {
-        try {
-          const response = await axios.get(
-            `http://localhost:3002/userProfile/${userId}`
-          );
+    const fetchProfileAndActivity = async () => {
+      if (!userId) {
+        if (isMounted) {
+          setLoading(false);
+          setActivityLoading(false);
+        }
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setError("");
+        const response = await api.get(`/userProfile/${userId}`);
+        if (isMounted) {
           setUserDetails(response.data);
-        } catch (err) {
-          console.error("Cannot fetch user details: ", err);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(err.response?.data?.message || "Cannot fetch user details.");
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+
+      try {
+        setActivityLoading(true);
+        setActivityError("");
+        const activityRes = await api.get(`/user/${userId}/activity`);
+        const rows = Array.isArray(activityRes.data?.activity)
+          ? activityRes.data.activity
+          : [];
+        if (isMounted) {
+          setActivity(rows);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setActivityError(
+            err.response?.data?.error || "Failed to load contribution activity."
+          );
+          setActivity([]);
+        }
+      } finally {
+        if (isMounted) {
+          setActivityLoading(false);
         }
       }
     };
-    fetchUserDetails();
+
+    fetchProfileAndActivity();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("userId");
+    setCurrentUser(null);
+    navigate("/auth", { replace: true });
+  };
 
   return (
     <>
       <Navbar />
-      <UnderlineNav aria-label="Repository">
+      <UnderlineNav aria-label="Profile navigation">
         <UnderlineNav.Item
           aria-current="page"
           icon={BookIcon}
@@ -49,31 +104,10 @@ const Profile = () => {
         >
           Overview
         </UnderlineNav.Item>
-
-        <UnderlineNav.Item
-          onClick={() => navigate("/repo")}
-          icon={RepoIcon}
-          sx={{
-            backgroundColor: "transparent",
-            color: "whitesmoke",
-            "&:hover": {
-              textDecoration: "underline",
-              color: "white",
-            },
-          }}
-        >
-          Starred Repositories
-        </UnderlineNav.Item>
       </UnderlineNav>
 
       <button
-        onClick={() => {
-          localStorage.removeItem("token");
-          localStorage.removeItem("userId");
-          setCurrentUser(null);
-
-          window.location.href = "/auth";
-        }}
+        onClick={handleLogout}
         style={{ position: "fixed", bottom: "50px", right: "50px" }}
         id="logout"
       >
@@ -85,19 +119,27 @@ const Profile = () => {
           <div className="profile-image"></div>
 
           <div className="name">
-            <h3>{userDetails.username}</h3>
-          </div>
-
-          <button className="follow-btn">Follow</button>
-
-          <div className="follower">
-            <p>10 Follower</p>
-            <p>3 Following</p>
+            {loading ? (
+              <p>Loading profile...</p>
+            ) : error ? (
+              <p role="alert" style={{ color: "#f85149" }}>
+                {error}
+              </p>
+            ) : (
+              <>
+                <h3>{userDetails?.username || "Unknown user"}</h3>
+                {userDetails?.email && <p>{userDetails.email}</p>}
+              </>
+            )}
           </div>
         </div>
 
         <div className="heat-map-section">
-          <HeatMapProfile />
+          <HeatMapProfile
+            data={activity}
+            loading={activityLoading}
+            error={activityError}
+          />
         </div>
       </div>
     </>

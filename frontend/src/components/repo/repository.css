@@ -1,0 +1,158 @@
+.repo-page {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px 20px;
+  color: #f0f6fc;
+}
+
+.repo-header {
+  margin-bottom: 16px;
+}
+
+.repo-back-link {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: #58a6ff;
+  font-size: 0.9rem;
+}
+
+.repo-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.repo-title-row h2 {
+  margin: 0;
+}
+
+.repo-visibility-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #30363d;
+  color: #8b949e;
+}
+
+.repo-section {
+  margin-top: 20px;
+}
+
+.repo-muted {
+  color: #8b949e;
+}
+
+.repo-error {
+  color: #f85149;
+}
+
+.commit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.commit-item {
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  background-color: #161b22;
+  padding: 14px 16px;
+}
+
+.commit-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.commit-message {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: #f0f6fc;
+}
+
+.commit-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #8b949e;
+}
+
+.commit-author {
+  color: #c9d1d9;
+  font-weight: 500;
+}
+
+.commit-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.commit-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  color: #58a6ff;
+}
+
+.commit-files-btn {
+  font-size: 0.85rem;
+  padding: 5px 10px;
+}
+
+.commit-files-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #30363d;
+}
+
+.commit-files-panel h4 {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+
+.commit-file-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.commit-file-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background-color: #0d1117;
+}
+
+.commit-file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.commit-file-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  color: #8b949e;
+}
+
+.pagination-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20px;
+}
