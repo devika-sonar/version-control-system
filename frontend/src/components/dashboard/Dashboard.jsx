@@ -84,56 +84,97 @@ const Dashboard = () => {
   return (
     <>
       <Navbar />
-      {loading && <p className="dashboard-status">Loading repositories...</p>}
-      {!loading && error && (
-        <p className="dashboard-error" role="alert">
-          {error}
-        </p>
-      )}
-      <section id="dashboard">
-        <aside>
-          <h3>Suggested Repositories</h3>
-          {!loading && suggestedRepositories.length === 0 ? (
-            <p className="dashboard-empty">No suggested repositories yet.</p>
-          ) : (
-            suggestedRepositories.map((repo) => (
-              <div key={repo._id}>
-                <h4>
-                  <Link to={`/repo/${repo._id}`}>{repo.name}</Link>
-                </h4>
-                <p>{repo.description || "No description provided."}</p>
-              </div>
-            ))
-          )}
-        </aside>
-        <main>
-          <h2>Your Repositories</h2>
-          <div id="search">
+      <div className="dashboard-page">
+        {loading && <p className="dashboard-status">Loading repositories...</p>}
+        {!loading && error && (
+          <p className="dashboard-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <section id="dashboard">
+          <aside className="dashboard-sidebar">
+            <div className="dashboard-sidebar-header">
+              <h3>Your Repositories</h3>
+              <Link to="/create" className="btn-create-repo">
+                New
+              </Link>
+            </div>
             <input
               type="text"
+              className="dashboard-search"
               value={searchQuery}
-              placeholder="Search..."
+              placeholder="Find a repository..."
               onChange={(e) => setSearchQuery(e.target.value)}
             />
-          </div>
-          {!loading && searchResults.length === 0 ? (
-            <p className="dashboard-empty">
-              {searchQuery.trim()
-                ? "No repositories match your search."
-                : "You do not have any repositories yet."}
-            </p>
-          ) : (
-            searchResults.map((repo) => (
-              <div key={repo._id}>
-                <h4>
-                  <Link to={`/repo/${repo._id}`}>{repo.name}</Link>
-                </h4>
-                <p>{repo.description || "No description provided."}</p>
+            {!loading && searchResults.length === 0 ? (
+              <div className="dashboard-empty-card">
+                <p>
+                  {searchQuery.trim()
+                    ? "No repositories match your search."
+                    : "You don't have any repositories yet."}
+                </p>
+                {!searchQuery.trim() && (
+                  <Link to="/create" className="btn-create-repo-link">
+                    Create your first repository
+                  </Link>
+                )}
               </div>
-            ))
-          )}
-        </main>
-      </section>
+            ) : (
+              <ul className="repo-list">
+                {searchResults.map((repo) => (
+                  <li key={repo._id} className="repo-list-item">
+                    <div className="repo-list-row">
+                      <Link to={`/repo/${repo._id}`} className="repo-list-name">
+                        {repo.name}
+                      </Link>
+                      <span className="repo-badge">
+                        {repo.visibility === false ? "Private" : "Public"}
+                      </span>
+                    </div>
+                    <p className="repo-list-desc">
+                      {repo.description || "No description provided."}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+
+          <main className="dashboard-main">
+            <h2>Explore Repositories</h2>
+            {!loading && suggestedRepositories.length === 0 ? (
+              <div className="dashboard-empty-card">
+                <p>No repositories available yet. Create one to start tracking commits and issues.</p>
+                <Link to="/create" className="btn-create-repo-link">
+                  + New Repository
+                </Link>
+              </div>
+            ) : (
+              <div className="explore-grid">
+                {suggestedRepositories.map((repo) => (
+                  <div key={repo._id} className="explore-card">
+                    <div className="repo-list-row">
+                      <h4>
+                        <Link to={`/repo/${repo._id}`}>{repo.name}</Link>
+                      </h4>
+                      <span className="repo-badge">
+                        {repo.visibility === false ? "Private" : "Public"}
+                      </span>
+                    </div>
+                    <p className="repo-list-desc">
+                      {repo.description || "No description provided."}
+                    </p>
+                    <p className="repo-owner-meta">
+                      Owner: {repo.owner?.username || "Unknown"}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </main>
+        </section>
+      </div>
     </>
   );
 };

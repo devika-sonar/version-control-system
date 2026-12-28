@@ -1,0 +1,79 @@
+.create-repo-page {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 20px;
+}
+
+.create-repo-back {
+  display: inline-block;
+  margin-bottom: 12px;
+  font-size: 0.9rem;
+}
+
+.create-repo-page h2 {
+  margin: 0 0 6px;
+}
+
+.create-repo-subtitle {
+  margin: 0 0 24px;
+  color: #8b949e;
+}
+
+.create-repo-form {
+  background-color: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-field label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.form-field input[type="text"],
+.form-field textarea {
+  padding: 8px 12px;
+  width: 100%;
+}
+
+.visibility-options {
+  gap: 10px;
+}
+
+.radio-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400 !important;
+  color: #c9d1d9;
+  cursor: pointer;
+}
+
+.create-repo-error {
+  margin: 0;
+  color: #f85149;
+  font-size: 0.9rem;
+}
+
+.create-repo-submit {
+  align-self: flex-start;
+  background-color: #238636;
+  color: #ffffff;
+  font-weight: 600;
+  padding: 8px 18px;
+  border: 1px solid rgba(240, 246, 252, 0.1);
+}
+
+.create-repo-submit:hover:not(:disabled) {
+  background-color: #2ea043;
+}
