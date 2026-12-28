@@ -13,7 +13,7 @@ A Git-like version control tool combining a Node.js content-addressed CLI (`init
 
 - Node.js 18+
 - MongoDB (local instance or Atlas connection string)
-- AWS S3 bucket and credentials (only required for CLI `push` and `pull`)
+- AWS S3 bucket and credentials (optional: only needed for CLI `push` to S3 and `pull`; use `push --api-only` without it)
 
 ### 2. Install Dependencies
 
@@ -159,6 +159,13 @@ node path/to/backend/index.js diff src/index.js
 # Upload missing objects & commits to S3, and sync commit metadata to the REST API
 # (uses token saved by 'login'; VCS_TOKEN env var overrides it if set)
 node path/to/backend/index.js push
+
+# Push without AWS: skip S3 and only sync commit metadata to the website/API
+node path/to/backend/index.js push --api-only
+
+# Push to S3 only, without calling the API
+node path/to/backend/index.js push --no-api
+# (If S3 is not configured, push automatically skips S3 and syncs to the API instead.)
 
 # Pull commits and integrity-verified objects from S3
 # Only advances HEAD on fast-forward; stops without changing HEAD if histories diverged

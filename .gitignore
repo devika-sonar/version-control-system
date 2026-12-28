@@ -20,3 +20,4 @@ dist-ssr/
 # Logs
 *.log
 npm-debug.log*
+my-test/

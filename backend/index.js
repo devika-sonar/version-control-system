@@ -120,7 +120,26 @@ yargs(hideBin(process.argv))
       diffRepo(argv.fileName);
     }
   )
-  .command("push", "Push commits and objects to S3 (and sync metadata to API)", {}, pushRepo)
+  .command(
+    "push",
+    "Push commits and objects to S3 (and sync metadata to API)",
+    (yargs) => {
+      yargs
+        .option("api-only", {
+          type: "boolean",
+          default: false,
+          describe: "Skip the S3 upload and only sync commit metadata to the API",
+        })
+        .option("api", {
+          type: "boolean",
+          default: true,
+          describe: "Sync commit metadata to the API (use --no-api to skip)",
+        });
+    },
+    (argv) => {
+      pushRepo({ apiOnly: argv.apiOnly, api: argv.api });
+    }
+  )
   .command("pull", "Pull commits and objects from S3", {}, pullRepo)
   .command(
     "checkout <commitID>",

@@ -142,20 +142,9 @@ async function syncCommitsToApi(repoPath, config) {
   return { synced, skipped, attempted: true };
 }
 
-async function pushRepo() {
-  const repoPath = path.resolve(process.cwd(), ".apnaGit");
+async function uploadToS3(s3, S3_BUCKET, repoPath) {
   const commitsPath = path.join(repoPath, "commits");
   const objectsPath = path.join(repoPath, "objects");
-
-  try {
-    if (!(await exists(repoPath))) {
-      console.error("No repository found (.apnaGit missing). Run 'init' first.");
-      process.exitCode = 1;
-      return;
-    }
-
-    const config = await readConfig(repoPath);
-    const { s3, S3_BUCKET } = getS3Config();
 
     // 1. Upload missing content-addressed object blobs
     const remoteObjectKeys = await listRemoteKeys(s3, S3_BUCKET, "objects/");
@@ -232,12 +221,68 @@ async function pushRepo() {
       );
     }
 
-    // 3. Send commit metadata to REST API if configured
-    const apiResult = await syncCommitsToApi(repoPath, config);
+  return { uploadedObjects, skippedObjects, pushedCommits, skippedCommits };
+}
 
-    let summary =
-      `Push complete: ${pushedCommits} commit(s) uploaded, ${skippedCommits} already on S3; ` +
-      `${uploadedObjects} object(s) uploaded, ${skippedObjects} reused.`;
+async function pushRepo(options = {}) {
+  const repoPath = path.resolve(process.cwd(), ".apnaGit");
+
+  try {
+    if (!(await exists(repoPath))) {
+      console.error("No repository found (.apnaGit missing). Run 'init' first.");
+      process.exitCode = 1;
+      return;
+    }
+
+    const config = await readConfig(repoPath);
+
+    // S3 is optional: skip it with --api-only, or when no bucket/region is configured.
+    let s3 = null;
+    let S3_BUCKET = null;
+    if (!options.apiOnly) {
+      try {
+        ({ s3, S3_BUCKET } = getS3Config());
+      } catch (err) {
+        if (/not configured/i.test(err.message || "")) {
+          console.log("S3 not configured: skipping object upload.");
+        } else {
+          throw err;
+        }
+      }
+    } else {
+      console.log("--api-only: skipping S3 upload.");
+    }
+
+    let s3Result = null;
+    if (s3) {
+      s3Result = await uploadToS3(s3, S3_BUCKET, repoPath);
+    }
+
+    // 3. Send commit metadata to REST API if configured (skip with --no-api)
+    let apiResult = { synced: 0, skipped: 0, attempted: false };
+    if (options.api !== false) {
+      apiResult = await syncCommitsToApi(repoPath, config);
+    } else {
+      console.log("--no-api: skipping API metadata sync.");
+    }
+
+    if (!s3Result && !apiResult.attempted) {
+      console.error(
+        "Nothing was pushed. Configure S3 (S3_BUCKET and AWS_REGION) and/or the API " +
+          "(init with --repo <id>, then run 'login')."
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    let summary = "Push complete:";
+    if (s3Result) {
+      summary +=
+        ` ${s3Result.pushedCommits} commit(s) uploaded, ${s3Result.skippedCommits} already on S3; ` +
+        `${s3Result.uploadedObjects} object(s) uploaded, ${s3Result.skippedObjects} reused.`;
+    } else {
+      summary += " S3 skipped.";
+    }
 
     if (apiResult.attempted) {
       summary += ` API metadata: ${apiResult.synced} synced, ${apiResult.skipped} already existed.`;
