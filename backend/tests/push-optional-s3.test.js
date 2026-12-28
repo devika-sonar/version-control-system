@@ -119,3 +119,54 @@ test("push with neither S3 nor API configured fails with a clear message", async
   assert.equal(exitCode, 1);
   assert.match(printed, /Nothing was pushed/);
 });
+
+test("push sends parent commits to the API before their children, regardless of hash order", async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vcs-push-order-"));
+  const repoPath = path.join(tmp, ".apnaGit");
+  await fs.mkdir(path.join(repoPath, "objects"), { recursive: true });
+
+  // "aaa" sorts first alphabetically but is the CHILD; "zzz" is the root.
+  const commits = [
+    { id: "aaa111", parent: "mmm222", date: "2026-10-03T00:00:00.000Z" },
+    { id: "mmm222", parent: "zzz333", date: "2026-10-02T00:00:00.000Z" },
+    { id: "zzz333", parent: null, date: "2026-10-01T00:00:00.000Z" },
+  ];
+  for (const c of commits) {
+    const dir = path.join(repoPath, "commits", c.id);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "commit.json"),
+      JSON.stringify({ ...c, message: `commit ${c.id}`, author: "alice", files: [] })
+    );
+  }
+
+  const known = new Set();
+  const order = [];
+  const app = express();
+  app.use(express.json());
+  app.get("/repo/r1/commits", (req, res) =>
+    res.json({
+      commits: [],
+      pagination: { page: 1, limit: 100, total: 0, totalPages: 1, hasNextPage: false, hasPrevPage: false },
+    })
+  );
+  app.post("/repo/r1/commits", (req, res) => {
+    if (req.body.parent && !known.has(req.body.parent)) {
+      return res.status(400).json({ error: "Parent commit does not exist in this repository." });
+    }
+    known.add(req.body.id);
+    order.push(req.body.id);
+    res.status(201).json(req.body);
+  });
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await fs.writeFile(
+    path.join(repoPath, "config.json"),
+    JSON.stringify({ author: "alice", apiUrl: `http://127.0.0.1:${server.address().port}`, repoId: "r1" })
+  );
+
+  const { printed, exitCode } = await run(tmp, { apiOnly: true });
+  server.close();
+  assert.equal(exitCode, 0, printed);
+  assert.deepEqual(order, ["zzz333", "mmm222", "aaa111"]);
+});
