@@ -53,13 +53,33 @@ async function createRepository(req, res) {
   }
 }
 
+function getOwnerId(repository) {
+  if (!repository || !repository.owner) return null;
+  if (typeof repository.owner === "object" && repository.owner._id) {
+    return repository.owner._id.toString();
+  }
+  return repository.owner.toString();
+}
+
+function canViewRepository(repository, reqUser) {
+  if (!repository) return false;
+  if (repository.visibility !== false) return true;
+  if (!reqUser || !reqUser.id) return false;
+  return getOwnerId(repository) === reqUser.id.toString();
+}
+
 async function getAllRepositories(req, res) {
   try {
-    const repositories = await Repository.find({})
+    const query = req.user && req.user.id
+      ? { $or: [{ visibility: { $ne: false } }, { owner: req.user.id }] }
+      : { visibility: { $ne: false } };
+
+    const repositories = await Repository.find(query)
       .populate("owner", "-password")
       .populate("issues");
 
-    return res.json(repositories);
+    const visible = repositories.filter((repo) => canViewRepository(repo, req.user));
+    return res.json(visible);
   } catch (err) {
     console.error("Error during fetching repositories:", err.message);
     return res.status(500).json({ error: "Server error" });
@@ -78,7 +98,7 @@ async function fetchRepositoryById(req, res) {
       .populate("owner", "-password")
       .populate("issues");
 
-    if (!repository) {
+    if (!repository || !canViewRepository(repository, req.user)) {
       return res.status(404).json({ error: "Repository not found!" });
     }
 
@@ -97,7 +117,7 @@ async function fetchRepositoryByName(req, res) {
       .populate("owner", "-password")
       .populate("issues");
 
-    if (!repository) {
+    if (!repository || !canViewRepository(repository, req.user)) {
       return res.status(404).json({ error: "Repository not found!" });
     }
 
@@ -116,15 +136,22 @@ async function fetchRepositoriesForCurrentUser(req, res) {
   }
 
   try {
-    const repositories = await Repository.find({ owner: userID })
+    const isOwner = Boolean(req.user && req.user.id === userID);
+    const query = isOwner
+      ? { owner: userID }
+      : { owner: userID, visibility: { $ne: false } };
+
+    const repositories = await Repository.find(query)
       .populate("owner", "-password")
       .populate("issues");
 
-    if (!repositories || repositories.length === 0) {
+    const visible = repositories.filter((repo) => canViewRepository(repo, req.user));
+
+    if (visible.length === 0) {
       return res.status(200).json({ message: "No repositories found.", repositories: [] });
     }
 
-    return res.status(200).json({ message: "Repositories found!", repositories });
+    return res.status(200).json({ message: "Repositories found!", repositories: visible });
   } catch (err) {
     console.error("Error during fetching user repositories:", err.message);
     return res.status(500).json({ error: "Server error" });

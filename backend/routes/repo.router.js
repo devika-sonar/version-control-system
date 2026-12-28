@@ -1,14 +1,15 @@
 const express = require("express");
 const repoController = require("../controllers/repoController");
 const authMiddleware = require("../middleware/authMiddleware");
+const { optionalAuth } = require("../middleware/authMiddleware");
 const { authorizeRepoOwner } = require("../middleware/authorizeMiddleware");
 
 const repoRouter = express.Router();
 
 repoRouter.post("/repo/create", authMiddleware, repoController.createRepository);
-repoRouter.get("/repo/all", repoController.getAllRepositories);
-repoRouter.get("/repo/name/:name", repoController.fetchRepositoryByName);
-repoRouter.get("/repo/user/:userID", repoController.fetchRepositoriesForCurrentUser);
+repoRouter.get("/repo/all", optionalAuth, repoController.getAllRepositories);
+repoRouter.get("/repo/name/:name", optionalAuth, repoController.fetchRepositoryByName);
+repoRouter.get("/repo/user/:userID", optionalAuth, repoController.fetchRepositoriesForCurrentUser);
 repoRouter.put(
   "/repo/update/:id",
   authMiddleware,
@@ -27,6 +28,6 @@ repoRouter.patch(
   authorizeRepoOwner,
   repoController.toggleVisibilityById
 );
-repoRouter.get("/repo/:id", repoController.fetchRepositoryById);
+repoRouter.get("/repo/:id", optionalAuth, repoController.fetchRepositoryById);
 
 module.exports = repoRouter;

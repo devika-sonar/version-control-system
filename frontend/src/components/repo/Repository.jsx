@@ -65,7 +65,11 @@ const Repository = () => {
         }
       } catch (err) {
         if (isMounted) {
-          setRepoError(err.response?.data?.error || "Failed to load repository.");
+          if (err.response?.status === 404) {
+            setRepoError("Repository not found or private.");
+          } else {
+            setRepoError(err.response?.data?.error || "Failed to load repository.");
+          }
           setRepo(null);
         }
       } finally {
@@ -101,7 +105,11 @@ const Repository = () => {
         }
       } catch (err) {
         if (isMounted) {
-          setCommitsError(err.response?.data?.error || "Failed to load commits.");
+          if (err.response?.status === 404) {
+            setCommitsError("Repository not found or private.");
+          } else {
+            setCommitsError(err.response?.data?.error || "Failed to load commits.");
+          }
           setCommits([]);
         }
       } finally {

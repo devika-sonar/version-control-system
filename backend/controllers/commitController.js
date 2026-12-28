@@ -91,6 +91,13 @@ async function getCommitsByRepository(req, res) {
       return res.status(404).json({ error: "Repository not found!" });
     }
 
+    if (
+      repository.visibility === false &&
+      (!req.user || repository.owner.toString() !== req.user.id)
+    ) {
+      return res.status(404).json({ error: "Repository not found!" });
+    }
+
     const [commits, total] = await Promise.all([
       Commit.find({ repository: repoId })
         .sort({ date: -1, createdAt: -1 })

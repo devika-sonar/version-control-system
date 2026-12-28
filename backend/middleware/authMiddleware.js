@@ -27,4 +27,32 @@ function authMiddleware(req, res, next) {
   }
 }
 
+function optionalAuth(req, res, next) {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return next();
+  }
+
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return next();
+  }
+
+  const secret = process.env.JWT_SECRET_KEY;
+  if (!secret) {
+    return next();
+  }
+
+  try {
+    const decoded = jwt.verify(token, secret);
+    req.user = { id: decoded.id };
+  } catch {
+    // Ignore invalid/expired token for optional auth and proceed unauthenticated
+  }
+
+  return next();
+}
+
 module.exports = authMiddleware;
+module.exports.optionalAuth = optionalAuth;

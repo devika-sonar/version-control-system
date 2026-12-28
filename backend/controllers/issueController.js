@@ -119,6 +119,13 @@ async function getAllIssues(req, res) {
       return res.status(404).json({ error: "Repository not found!" });
     }
 
+    if (
+      repository.visibility === false &&
+      (!req.user || repository.owner.toString() !== req.user.id)
+    ) {
+      return res.status(404).json({ error: "Repository not found!" });
+    }
+
     const issues = await Issue.find({ repository: repoId });
     return res.status(200).json(issues);
   } catch (err) {
