@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 const Repository = require("../models/repoModel");
 const User = require("../models/userModel");
+const Issue = require("../models/issueModel");
+const Commit = require("../models/commitModel");
 
 async function createRepository(req, res) {
   const { name, issues, content, description, visibility } = req.body;
@@ -246,9 +248,17 @@ async function deleteRepositoryById(req, res) {
       return res.status(404).json({ error: "Repository not found!" });
     }
 
-    await User.findByIdAndUpdate(repository.owner, {
-      $pull: { repositories: repository._id },
-    });
+    await Promise.all([
+      Issue.deleteMany({ repository: repository._id }),
+      Commit.deleteMany({ repository: repository._id }),
+      User.findByIdAndUpdate(repository.owner, {
+        $pull: { repositories: repository._id },
+      }),
+      User.updateMany(
+        { starRepos: repository._id },
+        { $pull: { starRepos: repository._id } }
+      ),
+    ]);
 
     return res.json({ message: "Repository deleted successfully!" });
   } catch (err) {

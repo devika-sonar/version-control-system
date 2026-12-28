@@ -2,6 +2,9 @@ const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const User = require("../models/userModel");
+const Repository = require("../models/repoModel");
+const Issue = require("../models/issueModel");
+const Commit = require("../models/commitModel");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -108,7 +111,7 @@ async function login(req, res) {
 
 async function getAllUsers(req, res) {
   try {
-    const users = await User.find({}).select("-password");
+    const users = await User.find({}).select("_id username");
     return res.json(users);
   } catch (err) {
     console.error("Error during fetching users:", err.message);
@@ -201,6 +204,31 @@ async function deleteUserProfile(req, res) {
     if (result.deletedCount === 0) {
       return res.status(404).json({ message: "User not found!" });
     }
+
+    const userRepos = await Repository.find({ owner: currentID }).select("_id");
+    const repoIds = userRepos.map((repo) => repo._id);
+
+    const cascadeOps = [
+      Commit.deleteMany({ author: currentID }),
+      User.updateMany(
+        { followedUsers: currentID },
+        { $pull: { followedUsers: currentID } }
+      ),
+    ];
+
+    if (repoIds.length > 0) {
+      cascadeOps.push(
+        Issue.deleteMany({ repository: { $in: repoIds } }),
+        Commit.deleteMany({ repository: { $in: repoIds } }),
+        Repository.deleteMany({ _id: { $in: repoIds } }),
+        User.updateMany(
+          { starRepos: { $in: repoIds } },
+          { $pull: { starRepos: { $in: repoIds } } }
+        )
+      );
+    }
+
+    await Promise.all(cascadeOps);
 
     return res.json({ message: "User Profile Deleted!" });
   } catch (err) {

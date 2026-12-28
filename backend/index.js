@@ -1,6 +1,7 @@
 const express = require("express");
 const dotenv = require("dotenv");
 const cors = require("cors");
+const helmet = require("helmet");
 const mongoose = require("mongoose");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -134,6 +135,7 @@ function startServer() {
   const port = process.env.PORT || 3000;
   const frontendOrigin = process.env.FRONTEND_ORIGIN || "http://localhost:5173";
 
+  app.use(helmet());
   app.use(express.json());
   app.use(
     cors({
