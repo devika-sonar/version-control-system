@@ -16,6 +16,7 @@ const { rmRepo } = require("./controllers/rm");
 const { commitRepo } = require("./controllers/commit");
 const { pushRepo } = require("./controllers/push");
 const { pullRepo } = require("./controllers/pull");
+const { checkoutRepo } = require("./controllers/checkout");
 const { revertRepo } = require("./controllers/revert");
 const { logRepo } = require("./controllers/log");
 const { statusRepo } = require("./controllers/status");
@@ -122,19 +123,39 @@ yargs(hideBin(process.argv))
   .command("push", "Push commits and objects to S3 (and sync metadata to API)", {}, pushRepo)
   .command("pull", "Pull commits and objects from S3", {}, pullRepo)
   .command(
-    "revert <commitID>",
-    "Revert to a specific commit (supports full ID or unique short prefix)",
+    "checkout <commitID>",
+    "Check out a specific commit (supports full ID or unique short prefix)",
     (yargs) => {
       yargs
         .positional("commitID", {
-          describe: "Commit ID or short hash prefix to revert to",
+          describe: "Commit ID or short hash prefix to check out",
           type: "string",
         })
         .option("force", {
           alias: "f",
           type: "boolean",
           default: false,
-          describe: "Confirm overwriting files in the working directory",
+          describe: "Confirm overwriting and deleting tracked files in the working directory",
+        });
+    },
+    (argv) => {
+      checkoutRepo(argv.commitID, { force: argv.force });
+    }
+  )
+  .command(
+    "revert <commitID>",
+    "Deprecated alias for 'checkout <commitID>'",
+    (yargs) => {
+      yargs
+        .positional("commitID", {
+          describe: "Commit ID or short hash prefix to check out",
+          type: "string",
+        })
+        .option("force", {
+          alias: "f",
+          type: "boolean",
+          default: false,
+          describe: "Confirm overwriting and deleting tracked files in the working directory",
         });
     },
     (argv) => {

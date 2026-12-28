@@ -2,7 +2,33 @@ const fs = require("fs").promises;
 const path = require("path");
 const { ListObjectsV2Command, GetObjectCommand } = require("@aws-sdk/client-s3");
 const awsConfig = require("../config/aws-config");
-const { exists, readHead, safeJoin, sha256 } = require("../utils/vcs");
+const { exists, readHead, writeHead, readCommit, safeJoin, sha256 } = require("../utils/vcs");
+
+async function isFastForward(repoPath, localHead, remoteHead) {
+  if (!localHead) {
+    return true;
+  }
+  if (localHead === remoteHead) {
+    return true;
+  }
+
+  const visited = new Set();
+  let currentId = remoteHead;
+
+  while (currentId && !visited.has(currentId)) {
+    if (currentId === localHead) {
+      return true;
+    }
+    visited.add(currentId);
+    const commit = await readCommit(repoPath, currentId);
+    if (!commit) {
+      return false;
+    }
+    currentId = commit.parent || null;
+  }
+
+  return false;
+}
 
 async function streamToBuffer(body) {
   if (Buffer.isBuffer(body)) {
@@ -109,21 +135,40 @@ async function pullRepo() {
       downloadedBlobs += 1;
     }
 
-    // Update HEAD if local repo does not have one yet
+    // Fast-forward HEAD check against remote HEAD
+    let remoteHead = null;
+    try {
+      const headResp = await s3.send(
+        new GetObjectCommand({
+          Bucket: S3_BUCKET,
+          Key: "HEAD",
+        })
+      );
+      const headBuffer = await streamToBuffer(headResp.Body);
+      remoteHead = headBuffer.toString("utf8").trim() || null;
+    } catch {
+      // Remote HEAD is optional (e.g., older remotes)
+    }
+
     const localHead = await readHead(repoPath);
-    if (!localHead) {
-      try {
-        const headResp = await s3.send(
-          new GetObjectCommand({
-            Bucket: S3_BUCKET,
-            Key: "HEAD",
-          })
+    if (remoteHead) {
+      if (localHead === remoteHead) {
+        console.log(
+          `Pull complete: already up to date (${downloadedCommitIds.size} commit(s) inspected, ${downloadedBlobs} new object(s)).`
         );
-        const headBuffer = await streamToBuffer(headResp.Body);
-        await fs.writeFile(path.join(repoPath, "HEAD"), headBuffer);
-      } catch {
-        // Remote HEAD is optional (e.g., older remotes)
+        return;
       }
+
+      const fastForward = await isFastForward(repoPath, localHead, remoteHead);
+      if (!fastForward) {
+        console.error(
+          `Pull aborted: local HEAD (${(localHead || "none").slice(0, 7)}) and remote HEAD (${remoteHead.slice(0, 7)}) have diverged. HEAD was not changed.`
+        );
+        process.exitCode = 1;
+        return;
+      }
+
+      await writeHead(repoPath, remoteHead);
     }
 
     console.log(
@@ -135,4 +180,4 @@ async function pullRepo() {
   }
 }
 
-module.exports = { pullRepo };
+module.exports = { pullRepo, isFastForward };
