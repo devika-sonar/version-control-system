@@ -20,6 +20,7 @@ const { revertRepo } = require("./controllers/revert");
 const { logRepo } = require("./controllers/log");
 const { statusRepo } = require("./controllers/status");
 const { diffRepo } = require("./controllers/diff");
+const { loginCli } = require("./controllers/login");
 
 dotenv.config();
 
@@ -92,6 +93,19 @@ yargs(hideBin(process.argv))
   )
   .command("log", "Show commit history from HEAD", {}, logRepo)
   .command("status", "Show working tree, staged, and untracked files", {}, statusRepo)
+  .command(
+    "login <email>",
+    "Authenticate with the remote API and save your token",
+    (yargs) => {
+      yargs.positional("email", {
+        describe: "Account email address",
+        type: "string",
+      });
+    },
+    (argv) => {
+      loginCli(argv.email);
+    }
+  )
   .command(
     "diff <fileName>",
     "Show line-by-line diff between working copy and HEAD commit",

@@ -51,6 +51,9 @@ async function fetchRemoteCommitHashes(apiUrl, repoId, token) {
   while (hasMore) {
     const url = `${apiUrl.replace(/\/$/, "")}/repo/${repoId}/commits?page=${page}&limit=${limit}`;
     const res = await fetch(url, { headers });
+    if (res.status === 401) {
+      throw new Error("Authentication expired or invalid (401). Please run 'login' again.");
+    }
     if (!res.ok) {
       throw new Error(`Failed to fetch remote commits (${res.status})`);
     }
@@ -71,7 +74,7 @@ async function fetchRemoteCommitHashes(apiUrl, repoId, token) {
 async function syncCommitsToApi(repoPath, config) {
   const repoId = config.repoId || process.env.VCS_REPO_ID || "";
   const apiUrl = config.apiUrl || process.env.VCS_API_URL || "http://localhost:3000";
-  const token = process.env.VCS_TOKEN || "";
+  const token = process.env.VCS_TOKEN || config.token || "";
 
   if (!repoId) {
     console.log("API sync skipped: no repoId configured in .apnaGit/config.json or VCS_REPO_ID.");
@@ -79,7 +82,7 @@ async function syncCommitsToApi(repoPath, config) {
   }
 
   if (!token) {
-    console.log("API sync skipped: set VCS_TOKEN to push commit metadata to the API.");
+    console.log("API sync skipped: run 'login <email>' or set VCS_TOKEN to push commit metadata.");
     return { synced: 0, skipped: 0, attempted: false };
   }
 
@@ -118,6 +121,10 @@ async function syncCommitsToApi(repoPath, config) {
       },
       body: JSON.stringify(payload),
     });
+
+    if (res.status === 401) {
+      throw new Error("Authentication expired or invalid (401). Please run 'login' again.");
+    }
 
     if (res.status === 409) {
       skipped += 1;
