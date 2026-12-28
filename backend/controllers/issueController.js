@@ -20,6 +20,13 @@ async function createIssue(req, res) {
       return res.status(404).json({ error: "Repository not found!" });
     }
 
+    if (
+      repository.visibility === false &&
+      (!req.user || repository.owner.toString() !== req.user.id)
+    ) {
+      return res.status(404).json({ error: "Repository not found!" });
+    }
+
     if (status !== undefined && !["open", "closed"].includes(status)) {
       return res.status(400).json({ error: "Status must be 'open' or 'closed'." });
     }
@@ -144,6 +151,15 @@ async function getIssueById(req, res) {
   try {
     const issue = await Issue.findById(id);
     if (!issue) {
+      return res.status(404).json({ error: "Issue not found!" });
+    }
+
+    const repository = await Repository.findById(issue.repository);
+    if (
+      !repository ||
+      (repository.visibility === false &&
+        (!req.user || repository.owner.toString() !== req.user.id))
+    ) {
       return res.status(404).json({ error: "Issue not found!" });
     }
 

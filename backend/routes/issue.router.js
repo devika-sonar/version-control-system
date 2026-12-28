@@ -21,6 +21,6 @@ issueRouter.delete(
   authorizeIssueOwner,
   issueController.deleteIssueById
 );
-issueRouter.get("/issue/:id", issueController.getIssueById);
+issueRouter.get("/issue/:id", optionalAuth, issueController.getIssueById);
 
 module.exports = issueRouter;

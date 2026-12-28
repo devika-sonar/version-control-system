@@ -180,7 +180,8 @@ node path/to/backend/index.js revert a1b2c3d --force
 - Private repositories (`visibility === false`) are visible **only** to their owner.
 - Read routes use `optionalAuth` (populates `req.user` when a valid Bearer token is present; never fails when missing or invalid):
   - `GET /repo/all` and `GET /repo/user/:userID` omit private repositories for non-owners.
-  - Direct lookups (`GET /repo/:id`, `GET /repo/name/:name`, `GET /repo/:repoId/commits`, `GET /repo/:repoId/issues`) return **`404`** (not `403`) for non-owners so private repository existence is not leaked.
+  - Direct lookups (`GET /repo/:id`, `GET /repo/name/:name`, `GET /repo/:repoId/commits`, `GET /repo/:repoId/issues`, `GET /issue/:id`) return **`404`** (not `403`) for non-owners so private repository existence is not leaked (`GET /issue/:id` returns `{ error: "Issue not found!" }` for private or orphaned issues).
+  - Issue creation (`POST /issue/create` and `POST /repo/:repoId/issues`) returns **`404`** (`{ error: "Repository not found!" }`) when a non-owner attempts to open an issue on a private repository; any logged-in user can still create issues on public repositories.
 - The frontend displays `"Repository not found or private."` on `404`.
 
 ## Security & Cascade Deletes
@@ -232,10 +233,10 @@ Protected routes require `Authorization: Bearer <token>`. Owner-only routes retu
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `POST` | `/issue/create` | Bearer | Create an issue (`repository` in body) and push ID to `repository.issues` |
-| `POST` | `/repo/:repoId/issues` | Bearer | Create an issue for `:repoId` and push ID to `repository.issues` |
+| `POST` | `/issue/create` | Bearer | Create an issue (`repository` in body; `404` if private and not owner) and push ID to `repository.issues` |
+| `POST` | `/repo/:repoId/issues` | Bearer | Create an issue for `:repoId` (`404` if private and not owner) and push ID to `repository.issues` |
 | `GET` | `/repo/:repoId/issues` | Optional Bearer | List all issues for `:repoId` (`404` if private/missing) |
-| `GET` | `/issue/:id` | Public | Fetch a single issue by ID (or 404) |
+| `GET` | `/issue/:id` | Optional Bearer | Fetch a single issue by ID (`404` `{ error: "Issue not found!" }` if missing, orphaned, or in a private repo for non-owners) |
 | `PUT` | `/issue/update/:id` | Bearer + Repo Owner | Update provided fields (`title`, `description`, `status`) |
 | `DELETE` | `/issue/delete/:id` | Bearer + Repo Owner | Delete an issue and remove its ID from `repository.issues` |
 
