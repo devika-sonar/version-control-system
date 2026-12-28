@@ -11,6 +11,7 @@ const Commit = require("../models/commitModel");
 const Repository = require("../models/repoModel");
 const User = require("../models/userModel");
 const commitRouter = require("../routes/commit.router");
+const { computeCommitId } = require("../utils/commitHash");
 
 function createTestServer() {
   const app = express();
@@ -25,6 +26,18 @@ function createTestServer() {
   });
 }
 
+function buildCommitPayload({ parent = null, message, date, files = [] }) {
+  const id = computeCommitId({ files, message, parent, date });
+  return {
+    id,
+    parent,
+    message,
+    date,
+    fileCount: files.length,
+    files,
+  };
+}
+
 test("POST /repo/:repoId/commits, GET /repo/:repoId/commits, and GET /user/:userId/activity", async () => {
   const ownerId = new mongoose.Types.ObjectId().toString();
   const otherUserId = new mongoose.Types.ObjectId().toString();
@@ -33,7 +46,6 @@ test("POST /repo/:repoId/commits, GET /repo/:repoId/commits, and GET /user/:user
   const ownerToken = jwt.sign({ id: ownerId }, process.env.JWT_SECRET_KEY, { expiresIn: "1h" });
   const otherToken = jwt.sign({ id: otherUserId }, process.env.JWT_SECRET_KEY, { expiresIn: "1h" });
 
-  // In-memory backing store for stubbed Mongoose models
   const commitsStore = [];
 
   const origRepoFindById = Repository.findById;
@@ -114,17 +126,19 @@ test("POST /repo/:repoId/commits, GET /repo/:repoId/commits, and GET /user/:user
   const { server, baseUrl } = await createTestServer();
 
   try {
-    const payload1 = {
-      id: "a".repeat(64),
+    const now = Date.now();
+    const day1 = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const day2 = new Date(now - 1 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    const payload1 = buildCommitPayload({
       parent: null,
       message: "Initial commit",
-      date: "2026-10-01T10:00:00.000Z",
-      fileCount: 2,
+      date: `${day1}T10:00:00.000Z`,
       files: [
         { name: "README.md", hash: "1".repeat(64) },
         { name: "index.js", hash: "2".repeat(64) },
       ],
-    };
+    });
 
     // 1. Unauthenticated POST -> 401
     const unauthRes = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
@@ -145,7 +159,52 @@ test("POST /repo/:repoId/commits, GET /repo/:repoId/commits, and GET /user/:user
     });
     assert.equal(forbiddenRes.status, 403);
 
-    // 3. Owner POST -> 201
+    // 3. Hash mismatch -> 400
+    const badHashRes = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({ ...payload1, id: "f".repeat(64) }),
+    });
+    assert.equal(badHashRes.status, 400);
+
+    // 4. Future date (>5m clock skew) -> 400
+    const futurePayload = buildCommitPayload({
+      parent: null,
+      message: "From the future",
+      date: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      files: [],
+    });
+    const futureRes = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify(futurePayload),
+    });
+    assert.equal(futureRes.status, 400);
+
+    // 5. Missing parent commit -> 400
+    const orphanPayload = buildCommitPayload({
+      parent: "9".repeat(64),
+      message: "Orphan commit",
+      date: `${day1}T12:00:00.000Z`,
+      files: [],
+    });
+    const orphanRes = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify(orphanPayload),
+    });
+    assert.equal(orphanRes.status, 400);
+
+    // 6. Owner POST valid commit -> 201
     const create1 = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
       method: "POST",
       headers: {
@@ -159,7 +218,7 @@ test("POST /repo/:repoId/commits, GET /repo/:repoId/commits, and GET /user/:user
     assert.equal(createdDoc1.hash, payload1.id);
     assert.equal(createdDoc1.fileCount, 2);
 
-    // 4. Duplicate commit POST -> 409
+    // 7. Duplicate commit POST -> 409
     const dupRes = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
       method: "POST",
       headers: {
@@ -170,23 +229,45 @@ test("POST /repo/:repoId/commits, GET /repo/:repoId/commits, and GET /user/:user
     });
     assert.equal(dupRes.status, 409);
 
-    // 5. Add two more commits on the same/later dates for pagination & activity tests
-    for (const payload of [
-      {
-        id: "b".repeat(64),
-        parent: payload1.id,
-        message: "Second commit",
-        date: "2026-10-01T14:00:00.000Z",
-        fileCount: 2,
+    // 8. Date earlier than parent commit -> 400
+    const earlierPayload = buildCommitPayload({
+      parent: payload1.id,
+      message: "Time traveler",
+      date: `${day1}T08:00:00.000Z`,
+      files: [],
+    });
+    const earlierRes = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerToken}`,
       },
-      {
-        id: "c".repeat(64),
-        parent: "b".repeat(64),
-        message: "Third commit",
-        date: "2026-10-03T09:00:00.000Z",
-        fileCount: 3,
-      },
-    ]) {
+      body: JSON.stringify(earlierPayload),
+    });
+    assert.equal(earlierRes.status, 400);
+
+    // 9. Add two more valid commits (second within 2m clock skew test as third)
+    const payload2 = buildCommitPayload({
+      parent: payload1.id,
+      message: "Second commit",
+      date: `${day1}T14:00:00.000Z`,
+      files: [
+        { name: "README.md", hash: "1".repeat(64) },
+        { name: "index.js", hash: "3".repeat(64) },
+      ],
+    });
+    const payload3 = buildCommitPayload({
+      parent: payload2.id,
+      message: "Third commit",
+      date: `${day2}T09:00:00.000Z`,
+      files: [
+        { name: "README.md", hash: "1".repeat(64) },
+        { name: "index.js", hash: "3".repeat(64) },
+        { name: "app.js", hash: "4".repeat(64) },
+      ],
+    });
+
+    for (const payload of [payload2, payload3]) {
       const res = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
         method: "POST",
         headers: {
@@ -198,27 +279,42 @@ test("POST /repo/:repoId/commits, GET /repo/:repoId/commits, and GET /user/:user
       assert.equal(res.status, 201);
     }
 
-    // 6. Paginated GET newest first
+    // 10. Small clock skew (+2 minutes) is accepted -> 201
+    const skewPayload = buildCommitPayload({
+      parent: payload3.id,
+      message: "Clock skew commit",
+      date: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
+      files: payload3.files,
+    });
+    const skewRes = await fetch(`${baseUrl}/repo/${repoId}/commits`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify(skewPayload),
+    });
+    assert.equal(skewRes.status, 201);
+
+    // 11. Paginated GET newest first
     const page1Res = await fetch(`${baseUrl}/repo/${repoId}/commits?page=1&limit=2`);
     assert.equal(page1Res.status, 200);
     const page1 = await page1Res.json();
     assert.equal(page1.commits.length, 2);
-    assert.equal(page1.commits[0].message, "Third commit");
-    assert.equal(page1.commits[1].message, "Second commit");
-    assert.equal(page1.pagination.total, 3);
+    assert.equal(page1.commits[0].message, "Clock skew commit");
+    assert.equal(page1.commits[1].message, "Third commit");
+    assert.equal(page1.pagination.total, 4);
     assert.equal(page1.pagination.totalPages, 2);
     assert.equal(page1.pagination.hasNextPage, true);
     assert.equal(page1.pagination.hasPrevPage, false);
 
-    // 7. User activity endpoint
+    // 12. User activity endpoint
     const activityRes = await fetch(`${baseUrl}/user/${ownerId}/activity`);
     assert.equal(activityRes.status, 200);
     const activityData = await activityRes.json();
-    assert.equal(activityData.totalCommits, 3);
-    assert.deepEqual(activityData.activity, [
-      { date: "2026-10-01", count: 2 },
-      { date: "2026-10-03", count: 1 },
-    ]);
+    assert.equal(activityData.totalCommits, 4);
+    assert.ok(activityData.activity.some((row) => row.date === day1 && row.count === 2));
+    assert.ok(activityData.activity.some((row) => row.date === day2 && row.count === 1));
   } finally {
     Repository.findById = origRepoFindById;
     User.findById = origUserFindById;

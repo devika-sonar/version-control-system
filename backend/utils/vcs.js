@@ -1,31 +1,12 @@
-const crypto = require("crypto");
 const fs = require("fs").promises;
 const os = require("os");
 const path = require("path");
+const { sha256, computeCommitId } = require("./commitHash");
 
 const IGNORED_DIRS = new Set([".apnaGit", "node_modules"]);
 
 function toPosix(relPath) {
   return relPath.split(path.sep).join("/");
-}
-
-function sha256(data) {
-  return crypto.createHash("sha256").update(data).digest("hex");
-}
-
-function computeCommitId({ files, message, parent, date }) {
-  const hash = crypto.createHash("sha256");
-  const sortedFiles = [...files].sort((a, b) => a.name.localeCompare(b.name));
-
-  hash.update(`parent:${parent || "null"}\n`);
-  hash.update(`date:${date}\n`);
-  hash.update(`message:${message}\n`);
-
-  for (const file of sortedFiles) {
-    hash.update(`file:${file.name}:${file.hash}\n`);
-  }
-
-  return hash.digest("hex");
 }
 
 async function exists(targetPath) {

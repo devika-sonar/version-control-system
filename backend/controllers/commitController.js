@@ -2,6 +2,9 @@ const mongoose = require("mongoose");
 const Commit = require("../models/commitModel");
 const Repository = require("../models/repoModel");
 const User = require("../models/userModel");
+const { computeCommitId } = require("../utils/commitHash");
+
+const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 async function createCommit(req, res) {
   const { repoId } = req.params;
@@ -21,9 +24,20 @@ async function createCommit(req, res) {
       return res.status(400).json({ error: "Commit message is required!" });
     }
 
-    const parsedDate = date ? new Date(date) : new Date();
+    const trimmedMessage = message.trim();
+    const normalizedParent = parent ? String(parent).trim() : null;
+
+    if (!date) {
+      return res.status(400).json({ error: "Commit date is required!" });
+    }
+
+    const parsedDate = new Date(date);
     if (Number.isNaN(parsedDate.getTime())) {
       return res.status(400).json({ error: "Invalid commit date!" });
+    }
+
+    if (parsedDate.getTime() > Date.now() + MAX_CLOCK_SKEW_MS) {
+      return res.status(400).json({ error: "Commit date cannot be in the future." });
     }
 
     const normalizedFiles = Array.isArray(files)
@@ -39,6 +53,39 @@ async function createCommit(req, res) {
       return res.status(400).json({ error: "fileCount must be a non-negative number!" });
     }
 
+    const dateForHash = typeof date === "string" ? date : parsedDate.toISOString();
+    const expectedHash = computeCommitId({
+      files: normalizedFiles,
+      message: trimmedMessage,
+      parent: normalizedParent,
+      date: dateForHash,
+    });
+
+    if (hash !== expectedHash) {
+      return res.status(400).json({
+        error: "Commit hash mismatch: hash does not match commit contents.",
+      });
+    }
+
+    if (normalizedParent !== null) {
+      const parentCommit = await Commit.findOne({
+        repository: repoId,
+        hash: normalizedParent,
+      });
+
+      if (!parentCommit) {
+        return res.status(400).json({
+          error: "Parent commit does not exist in this repository.",
+        });
+      }
+
+      if (parsedDate.getTime() < new Date(parentCommit.date).getTime()) {
+        return res.status(400).json({
+          error: "Commit date cannot be earlier than the parent commit's date.",
+        });
+      }
+    }
+
     const existing = await Commit.findOne({ repository: repoId, hash });
     if (existing) {
       return res.status(409).json({
@@ -50,8 +97,8 @@ async function createCommit(req, res) {
     const commit = new Commit({
       repository: repoId,
       hash,
-      parent: parent || null,
-      message: message.trim(),
+      parent: normalizedParent,
+      message: trimmedMessage,
       author: req.user.id,
       date: parsedDate,
       fileCount: resolvedFileCount,
