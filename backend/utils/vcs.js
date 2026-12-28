@@ -9,6 +9,48 @@ function toPosix(relPath) {
   return relPath.split(path.sep).join("/");
 }
 
+function safeJoin(root, relPath, options = {}) {
+  const allowRoot = Boolean(options.allowRoot);
+
+  if (typeof relPath !== "string" || relPath.trim() === "") {
+    throw new Error(`Unsafe path rejected: path must be a non-empty string.`);
+  }
+
+  const raw = relPath.trim();
+
+  // Reject absolute POSIX, UNC/backslash, or Windows drive-letter paths
+  if (
+    path.isAbsolute(raw) ||
+    raw.startsWith("/") ||
+    raw.startsWith("\\") ||
+    /^[a-zA-Z]:/.test(raw)
+  ) {
+    throw new Error(`Unsafe path rejected (absolute path): ${relPath}`);
+  }
+
+  // Reject any '..' segment regardless of separator
+  const segments = raw.split(/[\\/]+/).filter(Boolean);
+  if (segments.some((seg) => seg === "..")) {
+    throw new Error(`Unsafe path rejected (path traversal): ${relPath}`);
+  }
+
+  const resolvedRoot = path.resolve(root);
+  const resolvedTarget = path.resolve(resolvedRoot, ...segments);
+
+  if (resolvedTarget === resolvedRoot) {
+    if (allowRoot) {
+      return resolvedTarget;
+    }
+    throw new Error(`Unsafe path rejected (resolves to root): ${relPath}`);
+  }
+
+  if (!resolvedTarget.startsWith(resolvedRoot + path.sep)) {
+    throw new Error(`Unsafe path rejected (escapes root): ${relPath}`);
+  }
+
+  return resolvedTarget;
+}
+
 async function exists(targetPath) {
   try {
     await fs.access(targetPath);
@@ -117,11 +159,16 @@ async function storeObject(repoPath, contentBuffer) {
 }
 
 async function readObject(repoPath, hash) {
-  const objectPath = path.join(repoPath, "objects", hash);
+  const objectPath = safeJoin(path.join(repoPath, "objects"), hash);
   if (!(await exists(objectPath))) {
     throw new Error(`Missing object blob: ${hash}`);
   }
-  return fs.readFile(objectPath);
+  const content = await fs.readFile(objectPath);
+  const actualHash = sha256(content);
+  if (actualHash !== hash) {
+    throw new Error(`Corrupted object: expected ${hash}, got ${actualHash}`);
+  }
+  return content;
 }
 
 async function listFilesRecursive(dirPath, baseDir = dirPath, options = {}) {
@@ -248,6 +295,7 @@ async function writeStagedDeletions(repoPath, deletions) {
 module.exports = {
   IGNORED_DIRS,
   toPosix,
+  safeJoin,
   sha256,
   computeCommitId,
   exists,

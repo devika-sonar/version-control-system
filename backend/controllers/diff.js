@@ -7,6 +7,7 @@ const {
   readObject,
   computeLineDiff,
   toPosix,
+  safeJoin,
 } = require("../utils/vcs");
 
 async function getFileDiff(fileName, cwd = process.cwd()) {
@@ -19,8 +20,8 @@ async function getFileDiff(fileName, cwd = process.cwd()) {
     throw new Error("Please specify a file name to diff.");
   }
 
-  const normalizedName = toPosix(path.normalize(fileName)).replace(/^\.\//, "");
-  const workPath = path.resolve(cwd, normalizedName);
+  const workPath = safeJoin(cwd, fileName);
+  const normalizedName = toPosix(path.relative(cwd, workPath));
 
   const headId = await readHead(repoPath);
   const headCommit = headId ? await readCommit(repoPath, headId) : null;

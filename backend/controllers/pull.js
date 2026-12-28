@@ -1,8 +1,8 @@
 const fs = require("fs").promises;
 const path = require("path");
 const { ListObjectsV2Command, GetObjectCommand } = require("@aws-sdk/client-s3");
-const { getS3Config, formatAwsError } = require("../config/aws-config");
-const { exists, readHead } = require("../utils/vcs");
+const awsConfig = require("../config/aws-config");
+const { exists, readHead, safeJoin, sha256 } = require("../utils/vcs");
 
 async function streamToBuffer(body) {
   if (Buffer.isBuffer(body)) {
@@ -53,19 +53,19 @@ async function pullRepo() {
       return;
     }
 
-    const { s3, S3_BUCKET } = getS3Config();
+    const { s3, S3_BUCKET } = awsConfig.getS3Config();
 
     const commitObjects = await listAllObjects(s3, S3_BUCKET, "commits/");
     const blobObjects = await listAllObjects(s3, S3_BUCKET, "objects/");
 
     const downloadedCommitIds = new Set();
     for (const object of commitObjects) {
+      const localPath = safeJoin(repoPath, object.Key);
       const parts = object.Key.split("/");
       if (parts.length >= 2 && parts[1]) {
         downloadedCommitIds.add(parts[1]);
       }
 
-      const localPath = path.join(repoPath, ...parts);
       await fs.mkdir(path.dirname(localPath), { recursive: true });
 
       const response = await s3.send(
@@ -81,13 +81,14 @@ async function pullRepo() {
 
     let downloadedBlobs = 0;
     for (const object of blobObjects) {
-      const parts = object.Key.split("/");
-      const localPath = path.join(repoPath, ...parts);
+      const localPath = safeJoin(repoPath, object.Key);
       if (await exists(localPath)) {
         continue;
       }
 
-      await fs.mkdir(path.dirname(localPath), { recursive: true });
+      const parts = object.Key.split("/");
+      const expectedHash = parts[parts.length - 1];
+
       const response = await s3.send(
         new GetObjectCommand({
           Bucket: S3_BUCKET,
@@ -96,6 +97,14 @@ async function pullRepo() {
       );
 
       const fileBuffer = await streamToBuffer(response.Body);
+      const actualHash = sha256(fileBuffer);
+      if (actualHash !== expectedHash) {
+        throw new Error(
+          `Corrupted object downloaded from S3 (${object.Key}): expected ${expectedHash}, got ${actualHash}`
+        );
+      }
+
+      await fs.mkdir(path.dirname(localPath), { recursive: true });
       await fs.writeFile(localPath, fileBuffer);
       downloadedBlobs += 1;
     }
@@ -121,7 +130,7 @@ async function pullRepo() {
       `Pull complete: ${downloadedCommitIds.size} commit(s) downloaded (${commitObjects.length} commit file(s), ${downloadedBlobs} new object(s)).`
     );
   } catch (err) {
-    console.error("Unable to pull:", formatAwsError(err));
+    console.error("Unable to pull:", awsConfig.formatAwsError(err));
     process.exitCode = 1;
   }
 }

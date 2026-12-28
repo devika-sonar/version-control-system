@@ -4,6 +4,7 @@ const {
   readStagedDeletions,
   writeStagedDeletions,
   toPosix,
+  safeJoin,
 } = require("../utils/vcs");
 
 const IGNORED_DIRS = new Set([".apnaGit", "node_modules"]);
@@ -70,16 +71,17 @@ async function addRepo(inputPath) {
       return;
     }
 
-    const resolvedTarget = path.resolve(rootDir, inputPath);
-    if (!(await exists(resolvedTarget))) {
-      console.error(`Path not found: ${inputPath}`);
+    let resolvedTarget;
+    try {
+      resolvedTarget = safeJoin(rootDir, inputPath, { allowRoot: true });
+    } catch (err) {
+      console.error(err.message);
       process.exitCode = 1;
       return;
     }
 
-    const relativeTarget = path.relative(rootDir, resolvedTarget);
-    if (relativeTarget.startsWith("..") || path.isAbsolute(relativeTarget)) {
-      console.error("Cannot add files outside the repository root.");
+    if (!(await exists(resolvedTarget))) {
+      console.error(`Path not found: ${inputPath}`);
       process.exitCode = 1;
       return;
     }

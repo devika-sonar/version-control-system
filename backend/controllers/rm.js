@@ -7,6 +7,7 @@ const {
   readStagedDeletions,
   writeStagedDeletions,
   toPosix,
+  safeJoin,
 } = require("../utils/vcs");
 
 async function rmRepo(inputPath) {
@@ -27,13 +28,15 @@ async function rmRepo(inputPath) {
       return;
     }
 
-    const resolvedTarget = path.resolve(rootDir, inputPath);
-    const relativeTarget = path.relative(rootDir, resolvedTarget);
-    if (!relativeTarget || relativeTarget.startsWith("..") || path.isAbsolute(relativeTarget)) {
-      console.error("Cannot remove files outside the repository root.");
+    let resolvedTarget;
+    try {
+      resolvedTarget = safeJoin(rootDir, inputPath);
+    } catch (err) {
+      console.error(err.message);
       process.exitCode = 1;
       return;
     }
+    const relativeTarget = path.relative(rootDir, resolvedTarget);
 
     const posixName = toPosix(relativeTarget);
     const stagedFilePath = path.join(stagingPath, relativeTarget);

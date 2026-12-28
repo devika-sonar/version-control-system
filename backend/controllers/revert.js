@@ -5,6 +5,7 @@ const {
   resolveCommitPrefix,
   readCommit,
   readObject,
+  safeJoin,
 } = require("../utils/vcs");
 
 async function revertRepo(commitID, options = {}) {
@@ -61,7 +62,7 @@ async function revertRepo(commitID, options = {}) {
     }
 
     for (const file of files) {
-      const destPath = path.join(rootDir, ...file.name.split("/"));
+      const destPath = safeJoin(rootDir, file.name);
       const content = await readObject(repoPath, file.hash);
       await fs.mkdir(path.dirname(destPath), { recursive: true });
       await fs.writeFile(destPath, content);
