@@ -11,6 +11,7 @@ const { hideBin } = require("yargs/helpers");
 
 const { initRepo } = require("./controllers/init");
 const { addRepo } = require("./controllers/add");
+const { rmRepo } = require("./controllers/rm");
 const { commitRepo } = require("./controllers/commit");
 const { pushRepo } = require("./controllers/push");
 const { pullRepo } = require("./controllers/pull");
@@ -60,6 +61,19 @@ yargs(hideBin(process.argv))
     },
     (argv) => {
       addRepo(argv.file);
+    }
+  )
+  .command(
+    "rm <file>",
+    "Remove a tracked file and stage its deletion",
+    (yargs) => {
+      yargs.positional("file", {
+        describe: "File path relative to repository root",
+        type: "string",
+      });
+    },
+    (argv) => {
+      rmRepo(argv.file);
     }
   )
   .command(

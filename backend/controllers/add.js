@@ -1,5 +1,10 @@
 const fs = require("fs").promises;
 const path = require("path");
+const {
+  readStagedDeletions,
+  writeStagedDeletions,
+  toPosix,
+} = require("../utils/vcs");
 
 const IGNORED_DIRS = new Set([".apnaGit", "node_modules"]);
 
@@ -87,11 +92,25 @@ async function addRepo(inputPath) {
       return;
     }
 
+    const deletions = await readStagedDeletions(repoPath);
+    let deletionsChanged = false;
+    const deletionSet = new Set(deletions);
+
     for (const file of files) {
       const relPath = path.relative(rootDir, file);
       const destPath = path.join(stagingPath, relPath);
       await fs.mkdir(path.dirname(destPath), { recursive: true });
       await fs.copyFile(file, destPath);
+
+      const posixName = toPosix(relPath);
+      if (deletionSet.has(posixName)) {
+        deletionSet.delete(posixName);
+        deletionsChanged = true;
+      }
+    }
+
+    if (deletionsChanged) {
+      await writeStagedDeletions(repoPath, Array.from(deletionSet));
     }
 
     console.log(`Added ${files.length} file(s) to the staging area!`);

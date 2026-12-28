@@ -7,6 +7,8 @@ const {
   readHead,
   writeHead,
   readCommit,
+  readStagedDeletions,
+  writeStagedDeletions,
   computeCommitId,
   storeObject,
   listFilesRecursive,
@@ -33,7 +35,9 @@ async function commitRepo(message, options = {}) {
     }
 
     const stagedFiles = await listFilesRecursive(stagedPath);
-    if (stagedFiles.length === 0) {
+    const stagedDeletions = await readStagedDeletions(repoPath);
+
+    if (stagedFiles.length === 0 && stagedDeletions.length === 0) {
       console.error("Staging area is empty. Nothing to commit.");
       process.exitCode = 1;
       return null;
@@ -52,6 +56,10 @@ async function commitRepo(message, options = {}) {
           fileMap.set(file.name, file.hash);
         }
       }
+    }
+
+    for (const deletedFile of stagedDeletions) {
+      fileMap.delete(deletedFile);
     }
 
     let newObjectsCount = 0;
@@ -103,10 +111,12 @@ async function commitRepo(message, options = {}) {
 
     await writeHead(repoPath, commitID);
     await clearDirectory(stagedPath);
+    await writeStagedDeletions(repoPath, []);
 
     console.log(
       `Commit ${commitID.slice(0, 7)} created (${commitID}) - ${message.trim()} ` +
-        `[${files.length} file(s), ${newObjectsCount} new object(s), ${reusedObjectsCount} reused]`
+        `[${files.length} file(s), ${newObjectsCount} new object(s), ${reusedObjectsCount} reused` +
+        `${stagedDeletions.length > 0 ? `, ${stagedDeletions.length} deleted` : ""}]`
     );
 
     return commitMetadata;

@@ -221,6 +221,30 @@ function computeLineDiff(oldText, newText) {
   return ops;
 }
 
+async function readStagedDeletions(repoPath) {
+  const deletedPath = path.join(repoPath, "deleted.json");
+  if (!(await exists(deletedPath))) {
+    return [];
+  }
+  try {
+    const raw = await fs.readFile(deletedPath, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeStagedDeletions(repoPath, deletions) {
+  const deletedPath = path.join(repoPath, "deleted.json");
+  const uniqueSorted = Array.from(new Set(deletions)).sort();
+  if (uniqueSorted.length === 0) {
+    await fs.rm(deletedPath, { force: true });
+    return;
+  }
+  await fs.writeFile(deletedPath, JSON.stringify(uniqueSorted, null, 2), "utf8");
+}
+
 module.exports = {
   IGNORED_DIRS,
   toPosix,
@@ -239,4 +263,6 @@ module.exports = {
   listFilesRecursive,
   clearDirectory,
   computeLineDiff,
+  readStagedDeletions,
+  writeStagedDeletions,
 };

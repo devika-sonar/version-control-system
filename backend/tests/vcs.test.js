@@ -14,6 +14,7 @@ const {
 } = require("../utils/vcs");
 const { initRepo } = require("../controllers/init");
 const { addRepo } = require("../controllers/add");
+const { rmRepo } = require("../controllers/rm");
 const { commitRepo } = require("../controllers/commit");
 const { getCommitHistory } = require("../controllers/log");
 const { getRepoStatus } = require("../controllers/status");
@@ -201,6 +202,55 @@ test("revert supports unique 7-char short hash prefixes and refuses ambiguous pr
         () => resolveCommitPrefix(repoPath, "deadbee"),
         /Ambiguous commit prefix/
       );
+    });
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("status reports deleted files, rm stages deletion, and commit drops removed files", async () => {
+  const tmp = await makeTempDir();
+  try {
+    await withCwd(tmp, async () => {
+      await initRepo({ author: "eve" });
+      await fs.writeFile(path.join(tmp, "keep.txt"), "stay\n");
+      await fs.writeFile(path.join(tmp, "drop.txt"), "bye\n");
+      await fs.writeFile(path.join(tmp, "manual-del.txt"), "gone\n");
+      await addRepo(".");
+      const c1 = await commitRepo("Initial", { date: "2026-01-01T00:00:00.000Z" });
+      assert.equal(c1.files.length, 3);
+
+      // Manually delete one file from working tree without rm
+      await fs.rm(path.join(tmp, "manual-del.txt"));
+
+      // Remove tracked file using rm
+      await rmRepo("drop.txt");
+      await assert.rejects(() => fs.access(path.join(tmp, "drop.txt")));
+
+      const statusBeforeCommit = await getRepoStatus(tmp);
+      assert.deepEqual(statusBeforeCommit.deleted, ["drop.txt", "manual-del.txt"]);
+      assert.deepEqual(statusBeforeCommit.stagedDeletions, ["drop.txt"]);
+
+      // Commit with only staged deletions (no modified/new files in staging/)
+      const c2 = await commitRepo("Remove drop.txt", { date: "2026-01-02T00:00:00.000Z" });
+      assert.ok(c2);
+      assert.deepEqual(
+        c2.files.map((f) => f.name),
+        ["keep.txt", "manual-del.txt"]
+      );
+
+      // Deleted file must stay excluded in status.stagedDeletions after commit
+      const statusAfterCommit = await getRepoStatus(tmp);
+      assert.deepEqual(statusAfterCommit.stagedDeletions, []);
+      assert.deepEqual(statusAfterCommit.deleted, ["manual-del.txt"]);
+
+      // Re-adding after rm cancels staged deletion
+      await rmRepo("manual-del.txt");
+      await fs.writeFile(path.join(tmp, "manual-del.txt"), "restored\n");
+      await addRepo("manual-del.txt");
+      const statusAfterReAdd = await getRepoStatus(tmp);
+      assert.deepEqual(statusAfterReAdd.stagedDeletions, []);
+      assert.deepEqual(statusAfterReAdd.staged, ["manual-del.txt"]);
     });
   } finally {
     await fs.rm(tmp, { recursive: true, force: true });

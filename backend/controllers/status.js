@@ -5,6 +5,7 @@ const {
   exists,
   readHead,
   readCommit,
+  readStagedDeletions,
   listFilesRecursive,
   sha256,
   toPosix,
@@ -41,12 +42,20 @@ async function getRepoStatus(cwd = process.cwd()) {
     workingFiles.set(toPosix(relPath), sha256(content));
   }
 
+  const stagedDeletions = await readStagedDeletions(repoPath);
   const staged = [];
   const modified = [];
+  const deleted = [];
   const newFiles = [];
 
   for (const name of Array.from(stagedFiles.keys()).sort()) {
     staged.push(name);
+  }
+
+  for (const name of Array.from(headFiles.keys()).sort()) {
+    if (!workingFiles.has(name)) {
+      deleted.push(name);
+    }
   }
 
   for (const [name, workHash] of Array.from(workingFiles.entries()).sort(([a], [b]) =>
@@ -71,7 +80,7 @@ async function getRepoStatus(cwd = process.cwd()) {
     }
   }
 
-  return { staged, modified, new: newFiles };
+  return { staged, stagedDeletions, modified, deleted, new: newFiles };
 }
 
 async function statusRepo() {
@@ -79,11 +88,14 @@ async function statusRepo() {
     const status = await getRepoStatus();
 
     console.log("Staged files:");
-    if (status.staged.length === 0) {
+    if (status.staged.length === 0 && status.stagedDeletions.length === 0) {
       console.log("  (none)");
     } else {
       for (const file of status.staged) {
         console.log(`  staged:   ${file}`);
+      }
+      for (const file of status.stagedDeletions) {
+        console.log(`  deleted (staged): ${file}`);
       }
     }
 
@@ -93,6 +105,15 @@ async function statusRepo() {
     } else {
       for (const file of status.modified) {
         console.log(`  modified: ${file}`);
+      }
+    }
+
+    console.log("\nDeleted files:");
+    if (status.deleted.length === 0) {
+      console.log("  (none)");
+    } else {
+      for (const file of status.deleted) {
+        console.log(`  deleted:  ${file}`);
       }
     }
 
