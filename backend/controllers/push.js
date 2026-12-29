@@ -71,6 +71,44 @@ async function fetchRemoteCommitHashes(apiUrl, repoId, token) {
   return remoteHashes;
 }
 
+async function orderCommitsParentFirst(repoPath, commitIds) {
+  const commits = new Map();
+  for (const id of commitIds) {
+    const commit = await readCommit(repoPath, id);
+    if (commit) {
+      commits.set(id, commit);
+    }
+  }
+
+  const ordered = [];
+  const placed = new Set();
+  let progress = true;
+
+  // Repeatedly place commits whose parent is already placed (or is not stored locally).
+  while (placed.size < commits.size && progress) {
+    progress = false;
+    const ready = [...commits.entries()]
+      .filter(
+        ([id, c]) => !placed.has(id) && (!c.parent || placed.has(c.parent) || !commits.has(c.parent))
+      )
+      .sort((a, b) => new Date(a[1].date) - new Date(b[1].date));
+
+    for (const [id] of ready) {
+      placed.add(id);
+      ordered.push(id);
+      progress = true;
+    }
+  }
+
+  // Safety net: anything left over (should not happen) goes last.
+  for (const id of commits.keys()) {
+    if (!placed.has(id)) {
+      ordered.push(id);
+    }
+  }
+  return ordered;
+}
+
 async function syncCommitsToApi(repoPath, config) {
   const repoId = config.repoId || process.env.VCS_REPO_ID || "";
   const apiUrl = config.apiUrl || process.env.VCS_API_URL || "http://localhost:3000";
@@ -87,7 +125,8 @@ async function syncCommitsToApi(repoPath, config) {
   }
 
   const remoteHashes = await fetchRemoteCommitHashes(apiUrl, repoId, token);
-  const commitIds = await listCommitIds(repoPath);
+  // Parents must reach the API before their children (the server checks this).
+  const commitIds = await orderCommitsParentFirst(repoPath, await listCommitIds(repoPath));
 
   let synced = 0;
   let skipped = 0;
